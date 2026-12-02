@@ -1,0 +1,26 @@
+sequenceDiagram
+    actor U as Пользователь
+    participant UI as ConsoleUI
+    participant F as ReportFactory
+    participant R as Report
+    participant T as ExpenseTracker
+    U->>UI: Пункт 5 или 6
+    alt По категориям
+        UI->>F: category(tracker)
+    else За период
+        UI->>U: Обе даты, начало не позже конца
+        UI->>F: period(tracker, from, to)
+    end
+    alt Отчёт создан
+        F-->>UI: std::unique_ptr#60;Report#62;
+        UI->>R: title(), lines()
+        opt Отчёт за период
+            R->>T: byPeriod(from, to)
+        end
+        R->>T: byCategory() или byCategory(выборка)
+        R-->>UI: Строки отчёта
+        UI-->>U: Отчёт или сообщение о пустой выборке
+    else Обратный интервал
+        F-->>UI: Исключение
+        UI-->>U: Сообщение об ошибке
+    end

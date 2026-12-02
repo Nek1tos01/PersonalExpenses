@@ -1,0 +1,22 @@
+flowchart TB
+    M["main<br/>создаёт компоненты и загружает CSV"]
+    subgraph UI[Консоль]
+        C["ConsoleUI<br/>ввод, вывод и подтверждения"]
+    end
+    subgraph CORE[Предметная логика]
+        T[ExpenseTracker]
+        D[Expense, Date, Money]
+        R[ReportFactory и отчёты]
+    end
+    subgraph DATA[Хранение]
+        I[IExpenseRepository]
+        F[FileRepository]
+        P["MemoryRepository<br/>в тестах"]
+        S[(CSV)]
+    end
+    M --> C & F & T
+    C --> I & T & R
+    R --> T
+    T --> D
+    I -. реализации .-> F & P
+    F --> S

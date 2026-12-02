@@ -1,0 +1,25 @@
+sequenceDiagram
+    actor U as Пользователь
+    participant UI as ConsoleUI
+    participant C as Копия ExpenseTracker
+    participant F as FileRepository
+    U->>UI: Пункт 1
+    UI->>U: Дата, категория, сумма и комментарий
+    alt Ввод завершён
+        UI-->>U: Выход без изменения списка
+    else Данные введены
+        UI->>C: nextId(), создание Expense, add()
+        alt Запись допустима
+            UI->>F: save(кандидат)
+            alt Запись прошла
+                F-->>UI: CSV заменён
+                UI->>C: swap() с текущим трекером
+                UI-->>U: Расход добавлен, показан итог
+            else Ошибка записи
+                F-->>UI: Исключение
+                UI-->>U: Изменение отменено
+            end
+        else Ошибка записи расхода в копию
+            UI-->>U: Сообщение об ошибке
+        end
+    end

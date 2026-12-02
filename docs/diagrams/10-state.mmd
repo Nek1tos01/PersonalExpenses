@@ -1,0 +1,12 @@
+stateDiagram-v2
+    direction LR
+    state "Отсутствует" as Missing
+    state "В списке и в CSV" as Stored
+    [*] --> Missing
+    Missing --> Stored: добавить и сохранить
+    Stored --> Missing: удалить и сохранить
+    Stored --> Stored: изменить и сохранить
+    note right of Stored
+        Ошибка записи или отмена
+        сохраняет текущее состояние
+    end note

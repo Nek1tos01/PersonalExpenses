@@ -1,0 +1,81 @@
+classDiagram
+direction TB
+class Date {
+    -int year_
+    -int month_
+    -int day_
+    +parse(text) Date
+    +toString() string
+}
+class Expense {
+    -size_t id_
+    -Date date_
+    -string category_
+    -Money amount_
+    -string comment_
+    +id() size_t
+    +amount() Money
+}
+class Money {
+    <<alias>>
+    long long в копейках
+}
+class ExpenseTracker {
+    -vector~Expense~ expenses_
+    -Money total_
+    +add(Expense) void
+    +remove(id) bool
+    +update(Expense) bool
+    +find(id) const Expense*
+    +swap(ExpenseTracker) void
+    +byPeriod(from, to) vector~Expense~
+    +byCategory() vector~CategoryTotal~
+}
+class CategoryTotal {
+    <<struct>>
+    +string category
+    +Money amount
+    +double share
+}
+class Report {
+    <<abstract>>
+    +title() string
+    +lines() vector~string~
+}
+class CategoryReport
+class PeriodReport
+class ReportFactory {
+    +category(tracker) std::unique_ptr~Report~$
+    +period(tracker, from, to) std::unique_ptr~Report~$
+}
+class IExpenseRepository {
+    <<interface>>
+    +load() vector~Expense~
+    +save(expenses) void
+}
+class FileRepository {
+    -string path_
+}
+class MemoryRepository {
+    -vector~Expense~ data_
+}
+class ConsoleUI {
+    +run() int
+    -commit(candidate) void
+}
+ExpenseTracker "1" *-- "0..*" Expense : хранит по значению
+Expense *-- Date
+Expense ..> Money
+ExpenseTracker ..> CategoryTotal
+Report <|-- CategoryReport
+Report <|-- PeriodReport
+ReportFactory ..> Report : создаёт реализации
+CategoryReport --> ExpenseTracker : ссылка const
+PeriodReport --> ExpenseTracker : ссылка const
+PeriodReport *-- Date : две границы
+IExpenseRepository <|.. FileRepository
+IExpenseRepository <|.. MemoryRepository
+MemoryRepository *-- Expense : хранит копии
+ConsoleUI --> ExpenseTracker : ссылка
+ConsoleUI --> IExpenseRepository : ссылка
+ConsoleUI ..> ReportFactory

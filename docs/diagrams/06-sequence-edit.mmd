@@ -1,0 +1,28 @@
+sequenceDiagram
+    actor U as Пользователь
+    participant UI as ConsoleUI
+    participant T as ExpenseTracker
+    participant F as FileRepository
+    U->>UI: Пункт 3 и ID
+    alt ID равен 0
+        UI-->>U: Возврат в меню
+    else ID больше 0
+        UI->>T: find(id)
+        alt Запись найдена
+            UI->>U: Текущие и новые поля
+            alt Поля введены и прошли проверки
+                UI->>T: update() в копии
+                UI->>F: save(кандидат)
+                alt Запись прошла
+                    UI->>T: swap(кандидат)
+                    UI-->>U: Запись обновлена
+                else Ошибка записи
+                    UI-->>U: Изменение отменено
+                end
+            else Некорректная запись или конец ввода
+                UI-->>U: Список сохранён в прежнем виде
+            end
+        else Запись не найдена
+            UI-->>U: Сообщение о неизвестном ID
+        end
+    end
