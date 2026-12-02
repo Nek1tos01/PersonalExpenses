@@ -1,0 +1,11 @@
+build/
+*.exe
+*.o
+*.obj
+*.a
+data/
+*.tmp
+*.bad
+test_*.csv
+.vscode/
+.idea/
