@@ -9,6 +9,7 @@ class IExpenseRepository {
 public:
     virtual ~IExpenseRepository() {}
     virtual std::vector<Expense> load() = 0;
+    // При ошибке сохранения ранее записанные данные остаются доступны.
     virtual void save(const std::vector<Expense>& expenses) = 0;
 };
 

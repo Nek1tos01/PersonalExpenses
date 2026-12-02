@@ -29,12 +29,13 @@ private:
     void printExpenses(const std::vector<Expense>& expenses) const;
 
     std::string readLine(const std::string& prompt) const;
+    std::string readCategory(const std::string& prompt) const;
     Money readAmount(const std::string& prompt) const;
     Date readDate(const std::string& prompt) const;
     std::size_t readId(const std::string& prompt) const;
     bool confirm(const std::string& question) const;
 
-    void persist() const;
+    void commit(ExpenseTracker& candidate);
 
     ExpenseTracker& tracker_;
     IExpenseRepository& repository_;

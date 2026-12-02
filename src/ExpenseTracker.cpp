@@ -3,6 +3,26 @@
 #include <limits>
 #include <map>
 #include <stdexcept>
+#include <unordered_set>
+#include <utility>
+
+ExpenseTracker::ExpenseTracker(std::vector<Expense> expenses)
+    : expenses_(std::move(expenses)), total_(sum(expenses_)) {
+    // При загрузке проверяем ID за один проход по коллекции.
+    std::unordered_set<std::size_t> ids;
+    ids.reserve(expenses_.size());
+    for (const Expense& expense : expenses_) {
+        if (!ids.insert(expense.id()).second) {
+            throw std::invalid_argument(
+                "Расход с таким идентификатором уже существует");
+        }
+    }
+}
+
+void ExpenseTracker::swap(ExpenseTracker& other) noexcept {
+    expenses_.swap(other.expenses_);
+    std::swap(total_, other.total_);
+}
 
 void ExpenseTracker::checkOverflow(Money delta) const {
     if (delta > 0 &&
@@ -38,8 +58,9 @@ bool ExpenseTracker::update(const Expense& expense) {
         if (expenses_[i].id() == expense.id()) {
             const Money delta = expense.amount() - expenses_[i].amount();
             checkOverflow(delta);
+            Expense replacement(expense);
+            expenses_[i] = std::move(replacement);
             total_ += delta;
-            expenses_[i] = expense;
             return true;
         }
     }

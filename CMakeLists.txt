@@ -35,3 +35,11 @@ endif()
 
 enable_testing()
 add_test(NAME expense_tests COMMAND expense_tests)
+
+foreach(scenario save_failure wide_input load_failure missing)
+    add_test(NAME console_${scenario} COMMAND ${CMAKE_COMMAND}
+        "-DAPP=$<TARGET_FILE:personal_expenses>"
+        "-DAREA=${CMAKE_CURRENT_BINARY_DIR}/test-data"
+        "-DCASE=${scenario}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/console_regression.cmake")
+endforeach()

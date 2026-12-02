@@ -1,6 +1,7 @@
 #include "ConsoleUI.h"
 #include "Money.h"
 #include "Text.h"
+#include <algorithm>
 #include <iostream>
 #include <limits>
 #include <memory>
@@ -8,6 +9,8 @@
 #include <stdexcept>
 
 namespace {
+struct EndOfInput {};
+
 std::string numberToString(std::size_t value) {
     std::ostringstream output;
     output << value;
@@ -30,14 +33,8 @@ int ConsoleUI::run() {
     while (true) {
         printMenu();
 
-        std::string choice;
         try {
-            choice = readLine("Выбор: ");
-        } catch (const std::exception&) {
-            return 0;
-        }
-
-        try {
+            const std::string choice = readLine("Выбор: ");
             if (choice == "1") {
                 handleAdd();
             } else if (choice == "2") {
@@ -60,10 +57,13 @@ int ConsoleUI::run() {
             } else {
                 std::cout << "Нет такого пункта меню.\n";
             }
+        } catch (const EndOfInput&) {
+            std::cout << "\nВвод завершён.\n";
+            return 0;
         } catch (const std::exception& error) {
             std::cout << "Ошибка: " << error.what() << "\n";
             if (!std::cin) {
-                return 0;
+                return 1;
             }
         }
     }
@@ -84,12 +84,13 @@ void ConsoleUI::printMenu() const {
 
 void ConsoleUI::handleAdd() {
     const Date date = readDate("Дата (ГГГГ-ММ-ДД или ДД.ММ.ГГГГ): ");
-    const std::string category = readLine("Категория: ");
+    const std::string category = readCategory("Категория: ");
     const Money amount = readAmount("Сумма: ");
     const std::string comment = readLine("Комментарий (можно пусто): ");
 
-    tracker_.add(Expense(tracker_.nextId(), date, category, amount, comment));
-    persist();
+    ExpenseTracker candidate = tracker_;
+    candidate.add(Expense(candidate.nextId(), date, category, amount, comment));
+    commit(candidate);
     std::cout << "Расход добавлен. Всего: "
               << formatRubles(tracker_.total()) << "\n";
 }
@@ -112,15 +113,13 @@ void ConsoleUI::handleEdit() {
               << " | " << current->comment() << "\n";
 
     const Date date = readDate("Новая дата: ");
-    const std::string category = readLine("Новая категория: ");
+    const std::string category = readCategory("Новая категория: ");
     const Money amount = readAmount("Новая сумма: ");
     const std::string comment = readLine("Новый комментарий: ");
 
-    if (!tracker_.update(Expense(id, date, category, amount, comment))) {
-        std::cout << "Не удалось обновить запись.\n";
-        return;
-    }
-    persist();
+    ExpenseTracker candidate = tracker_;
+    candidate.update(Expense(id, date, category, amount, comment));
+    commit(candidate);
     std::cout << "Запись обновлена.\n";
 }
 
@@ -145,8 +144,9 @@ void ConsoleUI::handleRemove() {
         return;
     }
 
-    tracker_.remove(id);
-    persist();
+    ExpenseTracker candidate = tracker_;
+    candidate.remove(id);
+    commit(candidate);
     std::cout << "Расход удалён.\n";
 }
 
@@ -182,12 +182,8 @@ void ConsoleUI::handleLoad() {
         return;
     }
 
-    const std::vector<Expense> loaded = repository_.load();
-    ExpenseTracker replacement;
-    for (std::size_t i = 0; i < loaded.size(); ++i) {
-        replacement.add(loaded[i]);
-    }
-    tracker_ = replacement;
+    ExpenseTracker replacement(repository_.load());
+    tracker_.swap(replacement);
     std::cout << "Загружено записей: "
               << tracker_.expenses().size() << ".\n";
 }
@@ -207,19 +203,24 @@ void ConsoleUI::printExpenses(const std::vector<Expense>& expenses) const {
         return;
     }
 
-    std::cout << fitWidth("ID", 4) << " | "
-              << fitWidth("Дата", 10) << " | "
-              << fitWidth("Категория", 18) << " | "
-              << fitWidth("Сумма", 18) << " | "
-              << "Комментарий\n";
-    std::cout << std::string(92, '-') << "\n";
+    std::size_t idWidth = 4;
+    std::size_t categoryWidth = utf8Length("Категория");
+    std::size_t amountWidth = utf8Length("Сумма");
+    for (const Expense& expense : expenses) {
+        idWidth = std::max(idWidth, numberToString(expense.id()).size());
+        categoryWidth = std::max(categoryWidth, utf8Length(expense.category()));
+        amountWidth = std::max(amountWidth, utf8Length(formatRubles(expense.amount())));
+    }
 
-    for (std::size_t i = 0; i < expenses.size(); ++i) {
-        const Expense& expense = expenses[i];
-        std::cout << fitWidth(numberToString(expense.id()), 4) << " | "
-                  << fitWidth(expense.date().toString(), 10) << " | "
-                  << fitWidth(expense.category(), 18) << " | "
-                  << fitWidth(formatRubles(expense.amount()), 18) << " | "
+    std::cout << fitWidth("ID", idWidth) << " | "
+              << fitWidth("Дата", 10) << " | "
+              << fitWidth("Категория", categoryWidth) << " | "
+              << fitWidth("Сумма", amountWidth) << " | Комментарий\n";
+    for (const Expense& expense : expenses) {
+        std::cout << fitWidth(numberToString(expense.id()), idWidth) << " | "
+                  << expense.date().toString() << " | "
+                  << fitWidth(expense.category(), categoryWidth) << " | "
+                  << fitWidth(formatRubles(expense.amount()), amountWidth) << " | "
                   << expense.comment() << "\n";
     }
 }
@@ -228,15 +229,32 @@ std::string ConsoleUI::readLine(const std::string& prompt) const {
     std::cout << prompt;
     std::string line;
     if (!std::getline(std::cin, line)) {
-        throw std::runtime_error("Поток ввода закрыт");
+        if (std::cin.eof() && !std::cin.bad()) {
+            throw EndOfInput();
+        }
+        throw std::runtime_error("Не удалось прочитать ввод");
     }
     return trim(line);
+}
+
+std::string ConsoleUI::readCategory(const std::string& prompt) const {
+    while (true) {
+        const std::string category = readLine(prompt);
+        if (!category.empty()) {
+            return category;
+        }
+        std::cout << "Категория не может быть пустой.\n";
+    }
 }
 
 Money ConsoleUI::readAmount(const std::string& prompt) const {
     while (true) {
         try {
-            return parseMoney(readLine(prompt));
+            const Money amount = parseMoney(readLine(prompt));
+            if (amount <= 0) {
+                throw std::invalid_argument("Сумма расхода должна быть положительной");
+            }
+            return amount;
         } catch (const std::invalid_argument& error) {
             std::cout << "Ошибка: " << error.what() << "\n";
         } catch (const std::overflow_error& error) {
@@ -292,11 +310,14 @@ bool ConsoleUI::confirm(const std::string& question) const {
     return isYes(readLine(question));
 }
 
-void ConsoleUI::persist() const {
+void ConsoleUI::commit(ExpenseTracker& candidate) {
     try {
-        repository_.save(tracker_.expenses());
+        repository_.save(candidate.expenses());
     } catch (const std::exception& error) {
-        std::cout << "Не удалось сохранить данные: "
-                  << error.what() << "\n";
+        throw std::runtime_error(
+            std::string("Не удалось сохранить данные. Изменение отменено. ") +
+            error.what());
     }
+    // После замены файла публикуем те же данные в памяти.
+    tracker_.swap(candidate);
 }

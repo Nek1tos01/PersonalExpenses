@@ -14,6 +14,10 @@ struct CategoryTotal {
 // поэтому total() работает за O(1).
 class ExpenseTracker {
 public:
+    ExpenseTracker() = default;
+    explicit ExpenseTracker(std::vector<Expense> expenses);
+    void swap(ExpenseTracker& other) noexcept;
+
     void add(const Expense& expense);
     bool remove(std::size_t id);
     bool update(const Expense& expense);

@@ -12,6 +12,13 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace {
 void check(bool condition, const std::string& message) {
     if (!condition) {
@@ -288,6 +295,61 @@ void testCorruptFile() {
     (void)std::remove(noHeader.c_str());
 }
 
+void testBulkLoad() {
+    std::vector<Expense> rows;
+    const Date date(2026, 11, 17);
+    for (std::size_t id = 1; id <= 5000; ++id) {
+        rows.push_back(Expense(id, date, "Test", 10, ""));
+    }
+
+    ExpenseTracker tracker(rows);
+    check(tracker.total() == 50000 && tracker.nextId() == 5001,
+          "Пакетная загрузка сохраняет итог и идентификаторы");
+    std::vector<Expense> invalid(rows);
+    invalid.push_back(rows[0]);
+    expectThrows<std::invalid_argument>(
+        [&]() { (void)ExpenseTracker(invalid); },
+        "Пакетная загрузка отклоняет повторный идентификатор");
+    tracker.swap(tracker);
+    check(tracker.expenses().size() == 5000,
+          "Обмен с собой сохраняет записи");
+}
+
+#ifdef _WIN32
+void testFailedFileReplacement() {
+    const std::string path = "test_locked_expenses.csv";
+    const std::string temporary = path + ".tmp";
+    FileRepository repository(path);
+    const Date date(2026, 11, 17);
+    const std::vector<Expense> oldData(1, Expense(1, date, "Test", 100, ""));
+    const std::vector<Expense> newData(1, Expense(1, date, "Test", 200, ""));
+    repository.save(oldData);
+
+    // Другой процесс может открыть файл без разрешения на замену.
+    const HANDLE lock = CreateFileA(path.c_str(), GENERIC_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL, nullptr);
+    check(lock != INVALID_HANDLE_VALUE, "Не удалось заблокировать замену файла");
+    bool failed = false;
+    try {
+        repository.save(newData);
+    } catch (const std::runtime_error&) {
+        failed = true;
+    }
+    CloseHandle(lock);
+
+    check(failed, "Заблокированный CSV нельзя заменить");
+    check(repository.load().at(0).amount() == 100,
+          "После ошибки замены старый CSV читается");
+    check(!std::ifstream(temporary.c_str()).is_open(),
+          "Неудачная замена убирает созданный временный файл");
+    repository.save(newData);
+    check(repository.load().at(0).amount() == 200,
+          "После снятия блокировки сохранение снова возможно");
+    (void)std::remove(path.c_str());
+}
+#endif
+
 void testMemoryRepository() {
     MemoryRepository repository;
     std::vector<Expense> data;
@@ -311,6 +373,10 @@ int main() {
         testFileRoundTrip();
         testCorruptFile();
         testMemoryRepository();
+        testBulkLoad();
+#ifdef _WIN32
+        testFailedFileReplacement();
+#endif
         std::cout << "Все проверки пройдены.\n";
         return 0;
     } catch (const std::exception& error) {
