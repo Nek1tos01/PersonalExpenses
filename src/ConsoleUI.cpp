@@ -51,6 +51,9 @@ int ConsoleUI::run() {
                 handleSave();
             } else if (choice == "8") {
                 handleLoad();
+            } else if (choice == "9") {
+                const Date target = readDate("Любая дата прогнозируемого месяца: ");
+                printReport(*ReportFactory::forecast(tracker_, target));
             } else if (choice == "0") {
                 std::cout << "До встречи.\n";
                 return 0;
@@ -79,6 +82,7 @@ void ConsoleUI::printMenu() const {
               << "6. Отчёт за период\n"
               << "7. Сохранить в файл\n"
               << "8. Загрузить из файла\n"
+              << "9. Прогноз расходов на месяц\n"
               << "0. Выход\n";
 }
 

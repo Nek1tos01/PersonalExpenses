@@ -4,9 +4,11 @@ sequenceDiagram
     participant F as ReportFactory
     participant R as Report
     participant T as ExpenseTracker
-    U->>UI: Пункт 5 или 6
+    U->>UI: Пункт 5, 6 или 9
     alt По категориям
         UI->>F: category(tracker)
+    else Прогноз на месяц
+        UI->>F: forecast(tracker, target)
     else За период
         UI->>U: Обе даты, начало не позже конца
         UI->>F: period(tracker, from, to)
@@ -14,12 +16,17 @@ sequenceDiagram
     alt Отчёт создан
         F-->>UI: std::unique_ptr#60;Report#62;
         UI->>R: title(), lines()
-        opt Отчёт за период
+        alt Прогноз
+            R->>T: expenses()
+            R->>R: Итоги по месяцам и выбор по MAE
+        else Итоги
+            opt Отчёт за период
             R->>T: byPeriod(from, to)
         end
         R->>T: byCategory() или byCategory(выборка)
+        end
         R-->>UI: Строки отчёта
-        UI-->>U: Отчёт или сообщение о пустой выборке
+        UI-->>U: Отчёт или пояснение
     else Обратный интервал
         F-->>UI: Исключение
         UI-->>U: Сообщение об ошибке

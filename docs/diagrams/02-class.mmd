@@ -44,7 +44,9 @@ class Report {
 }
 class CategoryReport
 class PeriodReport
+class ForecastReport
 class ReportFactory {
+    +forecast(tracker, target) std::unique_ptr~Report~$
     +category(tracker) std::unique_ptr~Report~$
     +period(tracker, from, to) std::unique_ptr~Report~$
 }
@@ -69,6 +71,9 @@ Expense ..> Money
 ExpenseTracker ..> CategoryTotal
 Report <|-- CategoryReport
 Report <|-- PeriodReport
+Report <|-- ForecastReport
+ForecastReport --> ExpenseTracker : ссылка const
+ForecastReport *-- Date : целевой месяц
 ReportFactory ..> Report : создаёт реализации
 CategoryReport --> ExpenseTracker : ссылка const
 PeriodReport --> ExpenseTracker : ссылка const
