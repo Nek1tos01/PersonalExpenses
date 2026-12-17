@@ -1,3 +1,7 @@
+#include "ConsoleUI.h"
+#include <cerrno>
+#include <sstream>
+#include <utility>
 #include "Date.h"
 #include "Expense.h"
 #include "ExpenseTracker.h"
@@ -17,6 +21,10 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <direct.h>
+#else
+#include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 namespace {
@@ -238,12 +246,43 @@ void testPeriodFilter() {
         "Обратный период отклоняется");
 }
 
-void testFileRoundTrip() {
-    const std::string path = "test_expenses.csv";
-    (void)std::remove(path.c_str());
+namespace {
+// Каталог принадлежит тесту только после успешного mkdir.
+// При сбое оставляем файлы для диагностики.
+class TestDirectory {
+public:
+    TestDirectory() {
+        for (unsigned int i = 0; i < 10000; ++i) {
+            std::ostringstream name;
+            name << "expense-tests-" << i;
+            path_ = name.str();
+#ifdef _WIN32
+            if (_mkdir(path_.c_str()) == 0) return;
+#else
+            if (mkdir(path_.c_str(), 0700) == 0) return;
+#endif
+            if (errno != EEXIST) break;
+        }
+        throw std::runtime_error("Не удалось создать каталог теста");
+    }
+    ~TestDirectory() {
+#ifdef _WIN32
+        (void)_rmdir(path_.c_str());
+#else
+        (void)rmdir(path_.c_str());
+#endif
+    }
+    std::string file(const std::string& name) const { return path_ + "/" + name; }
+private:
+    std::string path_;
+};
+}
 
+void testFileRoundTrip(const TestDirectory& dir) {
+    const std::string path = dir.file("test_expenses.csv");
     FileRepository repository(path);
-    check(repository.load().empty(), "Отсутствующий файл даёт пустой список");
+    expectThrows<MissingDataFile>([&]() { (void)repository.load(); },
+                                  "Нет файла и пустой журнал различаются");
 
     ExpenseTracker tracker;
     tracker.add(Expense(1, Date(2026, 11, 17), "Питание", 25050,
@@ -264,8 +303,8 @@ void testFileRoundTrip() {
     (void)std::remove(path.c_str());
 }
 
-void testCorruptFile() {
-    const std::string path = "test_corrupt.csv";
+void testCorruptFile(const TestDirectory& dir) {
+    const std::string path = dir.file("test_corrupt.csv");
     {
         std::ofstream file(path.c_str(), std::ios::binary);
         file << "# v1\n"
@@ -283,7 +322,7 @@ void testCorruptFile() {
     }
     (void)std::remove(path.c_str());
 
-    const std::string noHeader = "test_no_header.csv";
+    const std::string noHeader = dir.file("test_no_header.csv");
     {
         std::ofstream file(noHeader.c_str(), std::ios::binary);
         file << "# v1\n1,2026-11-17,Food,100,\n";
@@ -316,8 +355,8 @@ void testBulkLoad() {
 }
 
 #ifdef _WIN32
-void testFailedFileReplacement() {
-    const std::string path = "test_locked_expenses.csv";
+void testFailedFileReplacement(const TestDirectory& dir) {
+    const std::string path = dir.file("test_locked_expenses.csv");
     const std::string temporary = path + ".tmp";
     FileRepository repository(path);
     const Date date(2026, 11, 17);
@@ -361,6 +400,59 @@ void testMemoryRepository() {
           "MemoryRepository сохраняет и возвращает записи");
 }
 
+void testMoveAndCopy() {
+    ExpenseTracker a;
+    const Date day(2026, 1, 1);
+    a.add(Expense(1, day, "A", 100, ""));
+    ExpenseTracker b(std::move(a));
+    check(a.expenses().empty() && a.total() == 0 && b.total() == 100,
+          "Инвариант после перемещения");
+    a.add(Expense(2, day, "B", 50, ""));
+    check(a.total() == 50, "Повторное использование трекера");
+    a = std::move(b);
+    check(a.total() == 100 && a.find(1) && b.total() == 0 && b.expenses().empty(),
+          "Перемещающее присваивание");
+    b = a;
+    a.remove(1);
+    check(b.total() == 100 && b.find(1), "Копия независима");
+}
+
+void testInputRules() {
+    check(parseMoney("1 234 567,89") == 123456789, "Группы тысяч");
+    check(parseMoney("1\xC2\xA0" "234,56") == 123456, "Неразрывный пробел");
+    for (const char* value : {"1 2,3 4", "1 23", "1  234", "1, 2", "1\t234", "1234 567"}) {
+        expectThrows<std::invalid_argument>([&]() { parseMoney(value); }, value);
+    }
+    expectThrows<std::invalid_argument>([]() {
+        Expense(1, Date(2026, 1, 1), " \xC2\xA0\xE2\x80\xAF ", 1, "");
+    }, "Категория только из пробелов");
+}
+
+void testManualReload(const TestDirectory& dir) {
+    const std::string path = dir.file("reload.csv");
+    FileRepository repo(path);
+    ExpenseTracker tracker;
+    tracker.add(Expense(1, Date(2026, 1, 1), "A", 12345, ""));
+    repo.save(tracker.expenses());
+    check(std::remove(path.c_str()) == 0, "Удаление учебного CSV");
+    // Повторный запрос, пропавший файл, восстановление из памяти, удаление,
+    // затем загрузка корректного CSV без записей.
+    std::istringstream input("8\n?\nДа\n5\n7\n4\n1\nдА\n8\n0\n");
+    std::ostringstream output;
+    std::streambuf* in = std::cin.rdbuf(input.rdbuf());
+    std::streambuf* out = std::cout.rdbuf(output.rdbuf());
+    const int status = ConsoleUI(tracker, repo).run();
+    std::cin.rdbuf(in);
+    std::cout.rdbuf(out);
+    check(status == 0, "Возврат из меню");
+    for (const char* part : {"Ответьте", "в памяти", "Итого: 123,45", "Данные сохранены",
+                             "Расход удалён", "Загружено записей: 0"}) {
+        check(output.str().find(part) != std::string::npos, part);
+    }
+    check(repo.load().empty(), "Пустой журнал с заголовком");
+    (void)std::remove(path.c_str());
+}
+
 int main() {
     try {
         testDate();
@@ -370,12 +462,16 @@ int main() {
         testTotalAndOverflow();
         testCategoryShares();
         testPeriodFilter();
-        testFileRoundTrip();
-        testCorruptFile();
+        TestDirectory dir;
+        testMoveAndCopy();
+        testInputRules();
+        testManualReload(dir);
+        testFileRoundTrip(dir);
+        testCorruptFile(dir);
         testMemoryRepository();
         testBulkLoad();
 #ifdef _WIN32
-        testFailedFileReplacement();
+        testFailedFileReplacement(dir);
 #endif
         std::cout << "Все проверки пройдены.\n";
         return 0;

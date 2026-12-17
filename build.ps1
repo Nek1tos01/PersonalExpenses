@@ -26,7 +26,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host "Сборка тестов..."
-& g++ @flags "tests/expense_tracker_test.cpp" @core -o "build/expense_tests.exe"
+& g++ @flags "tests/expense_tracker_test.cpp" "src/ConsoleUI.cpp" @core -o "build/expense_tests.exe"
 if ($LASTEXITCODE -ne 0) {
     throw "Не удалось собрать тесты"
 }

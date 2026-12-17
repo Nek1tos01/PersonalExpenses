@@ -24,6 +24,7 @@ target_link_libraries(personal_expenses PRIVATE expense_core)
 
 add_executable(expense_tests
     tests/expense_tracker_test.cpp
+    src/ConsoleUI.cpp
 )
 target_link_libraries(expense_tests PRIVATE expense_core)
 

@@ -130,7 +130,7 @@ FileRepository::FileRepository(std::string path)
 
 std::vector<Expense> FileRepository::load() {
     if (!fileExists(path_)) {
-        return std::vector<Expense>();
+        throw MissingDataFile(path_);
     }
     std::ifstream input(path_.c_str(), std::ios::binary);
     if (!input) {

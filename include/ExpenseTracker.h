@@ -16,6 +16,9 @@ class ExpenseTracker {
 public:
     ExpenseTracker() = default;
     explicit ExpenseTracker(std::vector<Expense> expenses);
+    ExpenseTracker(const ExpenseTracker&) = default;
+    ExpenseTracker(ExpenseTracker&& other) noexcept;
+    ExpenseTracker& operator=(ExpenseTracker other) noexcept;
     void swap(ExpenseTracker& other) noexcept;
 
     void add(const Expense& expense);

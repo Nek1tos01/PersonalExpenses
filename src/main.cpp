@@ -22,6 +22,8 @@ int main() {
     try {
         ExpenseTracker loaded(repository.load());
         tracker.swap(loaded);
+    } catch (const MissingDataFile&) {
+        // Новый журнал будет создан при первом успешном сохранении.
     } catch (const std::exception& error) {
         std::cerr << "Не удалось загрузить данные: " << error.what() << "\n"
                   << "Программа завершена. Файл данных оставлен без изменений.\n";

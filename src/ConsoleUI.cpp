@@ -17,11 +17,24 @@ std::string numberToString(std::size_t value) {
     return output.str();
 }
 
-bool isYes(const std::string& answer) {
-    return answer == "д" || answer == "да" ||
-           answer == "y" || answer == "yes" ||
-           answer == "Д" || answer == "ДА" ||
-           answer == "Y" || answer == "YES";
+std::string normalizeAnswer(std::string text) {
+    for (char& ch : text) {
+        if (ch >= 'A' && ch <= 'Z') {
+            ch = static_cast<char>(ch - 'A' + 'a');
+        }
+    }
+    // Для русских ответов достаточно букв Д, А, Н, Е и Т.
+    const std::string upper = "ДАНЕТ";
+    const std::string lower = "данет";
+    for (std::size_t i = 0; i < upper.size(); i += 2) {
+        const std::string letter = upper.substr(i, 2);
+        std::size_t pos = 0;
+        while ((pos = text.find(letter, pos)) != std::string::npos) {
+            text.replace(pos, 2, lower.substr(i, 2));
+            pos += 2;
+        }
+    }
+    return text;
 }
 }
 
@@ -186,8 +199,14 @@ void ConsoleUI::handleLoad() {
         return;
     }
 
-    ExpenseTracker replacement(repository_.load());
-    tracker_.swap(replacement);
+    try {
+        ExpenseTracker replacement(repository_.load());
+        tracker_.swap(replacement);
+    } catch (const MissingDataFile& error) {
+        std::cout << error.what() << ". Текущие записи сохранены в памяти.\n"
+                  << "Чтобы записать их в файл, выберите пункт 7.\n";
+        return;
+    }
     std::cout << "Загружено записей: "
               << tracker_.expenses().size() << ".\n";
 }
@@ -311,7 +330,16 @@ std::size_t ConsoleUI::readId(const std::string& prompt) const {
 }
 
 bool ConsoleUI::confirm(const std::string& question) const {
-    return isYes(readLine(question));
+    while (true) {
+        const std::string answer = normalizeAnswer(readLine(question));
+        if (answer == "д" || answer == "да" || answer == "y" || answer == "yes") {
+            return true;
+        }
+        if (answer == "н" || answer == "нет" || answer == "n" || answer == "no") {
+            return false;
+        }
+        std::cout << "Ответьте «да» или «нет».\n";
+    }
 }
 
 void ConsoleUI::commit(ExpenseTracker& candidate) {

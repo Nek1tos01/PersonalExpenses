@@ -1,4 +1,5 @@
 #include "Money.h"
+#include "Text.h"
 #include <iomanip>
 #include <limits>
 #include <sstream>
@@ -26,22 +27,7 @@ long long parseDigits(const std::string& digits, const std::string& field) {
 }
 
 Money parseMoney(const std::string& text) {
-    std::string cleaned;
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        const unsigned char c = static_cast<unsigned char>(text[i]);
-        if (c == ' ' || c == '\t' || c == '\r' || c == '\n' ||
-            c == '\v' || c == '\f') {
-            continue;
-        }
-        // Неразрывный пробел в UTF-8: C2 A0.
-        if (c == 0xC2 && i + 1 < text.size() &&
-            static_cast<unsigned char>(text[i + 1]) == 0xA0) {
-            ++i;
-            continue;
-        }
-        cleaned += text[i];
-    }
-
+    const std::string cleaned = normalizeSpaces(trim(text));
     if (cleaned.empty()) {
         throw std::invalid_argument("Сумма не указана");
     }
@@ -62,12 +48,31 @@ Money parseMoney(const std::string& text) {
         throw std::invalid_argument("Сумма содержит несколько разделителей");
     }
 
-    const std::string rublesPart = separator == std::string::npos
+    std::string rublesPart = separator == std::string::npos
         ? cleaned.substr(position)
         : cleaned.substr(position, separator - position);
     const std::string kopecksPart = separator == std::string::npos
         ? std::string()
         : cleaned.substr(separator + 1);
+
+    if (rublesPart.find(' ') != std::string::npos) {
+        std::string digits;
+        std::size_t group = 0;
+        bool first = true;
+        for (std::size_t i = 0; i <= rublesPart.size(); ++i) {
+            if (i == rublesPart.size() || rublesPart[i] == ' ') {
+                if (group == 0 || group > 3 || (!first && group != 3)) {
+                    throw std::invalid_argument("Разделяйте тысячи группами по три цифры");
+                }
+                first = false;
+                group = 0;
+            } else {
+                digits += rublesPart[i];
+                ++group;
+            }
+        }
+        rublesPart.swap(digits);
+    }
 
     if (rublesPart.empty() && kopecksPart.empty()) {
         throw std::invalid_argument("Сумма не указана");

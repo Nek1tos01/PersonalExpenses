@@ -19,6 +19,16 @@ ExpenseTracker::ExpenseTracker(std::vector<Expense> expenses)
     }
 }
 
+// Перемещённый журнал остаётся пустым, его сумма равна нулю.
+ExpenseTracker::ExpenseTracker(ExpenseTracker&& other) noexcept {
+    swap(other);
+}
+
+ExpenseTracker& ExpenseTracker::operator=(ExpenseTracker other) noexcept {
+    swap(other);
+    return *this;
+}
+
 void ExpenseTracker::swap(ExpenseTracker& other) noexcept {
     expenses_.swap(other.expenses_);
     std::swap(total_, other.total_);

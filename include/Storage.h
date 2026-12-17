@@ -1,6 +1,7 @@
 #pragma once
 #include "Expense.h"
 #include <string>
+#include <stdexcept>
 #include <vector>
 
 // Абстрактное хранилище расходов. Позволяет подменить файл
@@ -11,6 +12,13 @@ public:
     virtual std::vector<Expense> load() = 0;
     // При ошибке сохранения ранее записанные данные остаются доступны.
     virtual void save(const std::vector<Expense>& expenses) = 0;
+};
+
+// Только при первом запуске отсутствие журнала означает пустой список.
+class MissingDataFile : public std::runtime_error {
+public:
+    explicit MissingDataFile(const std::string& path)
+        : std::runtime_error("Файл данных не найден: " + path) {}
 };
 
 // Хранит расходы в CSV-файле и пишет его атомарно через временный файл.
